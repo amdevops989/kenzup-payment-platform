@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kenz'Up Payment Console</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #182028;
+      --ink: #e7edf3;
+      --muted: #93a3b4;
+      --line: #2a3744;
+      --accent: #19a974;
+      --warn: #e09f3e;
+      --err: #e05a47;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 2rem;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 1.5rem; }
+    header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1.25rem;
+    }
+    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.9rem; }
+    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--muted); }
+    input, select {
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0.6rem 0.7rem;
+      font-size: 0.95rem;
+    }
+    .actions { grid-column: 1 / -1; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    button {
+      border: 0;
+      border-radius: 6px;
+      padding: 0.65rem 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #07130e;
+    }
+    button.secondary { background: #263340; color: var(--ink); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+    .badge { padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .PENDING { background: rgba(224, 159, 62, 0.18); color: var(--warn); }
+    .COMPLETED { background: rgba(25, 169, 116, 0.18); color: var(--accent); }
+    .ERROR { background: rgba(224, 90, 71, 0.18); color: var(--err); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Kenz'Up Payment Console</h1>
+        <div class="meta">Casablanca Local Ops · FastAPI + Redis + SQS + PostgreSQL</div>
+      </div>
+      <div class="meta" id="api-health">API: checking…</div>
+    </header>
+
+    <section class="card">
+      <form id="pay-form">
+        <label>
+          Merchant ID
+          <input name="merchant_id" value="marjane-casa-01" required />
+        </label>
+        <label>
+          Amount
+          <input name="amount" type="number" step="0.01" min="0.01" value="250.00" required />
+        </label>
+        <label>
+          Currency
+          <select name="currency">
+            <option value="MAD" selected>MAD</option>
+            <option value="EUR">EUR</option>
+            <option value="USD">USD</option>
+          </select>
+        </label>
+        <label>
+          Idempotency-Key
+          <input name="idem_key" id="idem-key" value="order-casa-1003" required />
+        </label>
+        <div class="actions">
+          <button type="submit">Submit Payment</button>
+          <button type="button" class="secondary" id="replay-btn">Replay Same Key</button>
+          <button type="button" class="secondary" id="next-key-btn">New Key</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Idempotency Key</th>
+            <th>Payment ID</th>
+            <th>Merchant</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const API_BASE = "http://localhost:8000";
+    const rowsEl = document.getElementById("rows");
+    const healthEl = document.getElementById("api-health");
+    const idemInput = document.getElementById("idem-key");
+    const tracked = new Map();
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health/ready`);
+        healthEl.textContent = res.ok ? "API: ready" : "API: degraded";
+      } catch {
+        healthEl.textContent = "API: unreachable";
+      }
+    }
+
+    function render() {
+      rowsEl.innerHTML = "";
+      for (const item of [...tracked.values()].reverse()) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${item.idempotency_key}</code></td>
+          <td><code>${item.payment_id}</code></td>
+          <td>${item.merchant_id}</td>
+          <td>${Number(item.amount).toFixed(2)} ${item.currency}</td>
+          <td><span class="badge ${item.status}">${item.status}</span></td>
+          <td>${item.source}</td>
+        `;
+        rowsEl.appendChild(tr);
+      }
+    }
+
+    async function pollPayment(paymentId) {
+      for (let i = 0; i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const res = await fetch(`${API_BASE}/v1/payments/${paymentId}`);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const prev = tracked.get(data.payment_id) || {};
+        tracked.set(data.payment_id, { ...prev, ...data });
+        render();
+        if (data.status === "COMPLETED") break;
+      }
+    }
+
+    async function sendPayment(sourceLabel) {
+      const form = document.getElementById("pay-form");
+      const fd = new FormData(form);
+      const payload = {
+        merchant_id: fd.get("merchant_id").trim(),
+        amount: Number(fd.get("amount")),
+        currency: fd.get("currency"),
+      };
+      const key = fd.get("idem_key").trim();
+
+      const res = await fetch(`${API_BASE}/v1/payments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        tracked.set(key, {
+          payment_id: `HTTP ${res.status}`,
+          idempotency_key: key,
+          merchant_id: payload.merchant_id,
+          amount: payload.amount,
+          currency: payload.currency,
+          status: "ERROR",
+          source: body.detail || "request failed",
+        });
+        render();
+        return;
+      }
+
+      tracked.set(body.payment_id, { ...body, source: sourceLabel });
+      render();
+      if (body.status !== "COMPLETED") {
+        pollPayment(body.payment_id);
+      }
+    }
+
+    document.getElementById("pay-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendPayment("POST /v1/payments");
+    });
+    document.getElementById("replay-btn").addEventListener("click", () => {
+      sendPayment("replay (idempotent)");
+    });
+    document.getElementById("next-key-btn").addEventListener("click", () => {
+      idemInput.value = `order-casa-${Math.floor(1000 + Math.random() * 9000)}`;
+    });
+
+    checkHealth();
+    render();
+  </script>
+</body>
+</html>
