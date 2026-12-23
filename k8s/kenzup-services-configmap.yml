@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kenzup-services-config
+  namespace: kenzup
+data:
+  POSTGRES_HOST: "postgres-postgresql.kenzup.svc.cluster.local"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "payments_db"
+  POSTGRES_USER: "payuser"
+  REDIS_URL: "redis://redis-master.kenzup.svc.cluster.local:6379/0"
+  SQS_ENDPOINT: "http://localstack.kenzup.svc.cluster.local:4566"
+  SQS_QUEUE_URL: "http://localstack.kenzup.svc.cluster.local:4566/000000000000/payment-queue"
+  AWS_ACCESS_KEY_ID: "test"
+  AWS_SECRET_ACCESS_KEY: "test"
+  AWS_DEFAULT_REGION: "us-east-1"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kenzup-db-creds
+  namespace: kenzup
+type: Opaque
+stringData:
+  DATABASE_URL: "postgresql://payuser:paypassword@postgres-postgresql.kenzup.svc.cluster.local:5432/payments_db"
