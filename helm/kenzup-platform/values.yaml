@@ -1,0 +1,52 @@
+namespace: kenzup
+
+configMapRefName: kenzup-services-config
+secretRefName: kenzup-db-creds
+
+api:
+  enabled: true
+  replicas: 1
+  image:
+    repository: kenzup/api
+    tag: local-c3ee62b
+    pullPolicy: IfNotPresent
+  nodeSelector:
+    kenzup.io/pool: api
+  port: 8000
+
+worker:
+  enabled: true
+  replicas: 1
+  image:
+    repository: kenzup/worker
+    tag: local-c3ee62b
+    pullPolicy: IfNotPresent
+  nodeSelector:
+    kenzup.io/pool: worker
+    
+ingress:
+  enabled: false
+  name: kenzup-api-ingress
+  className: nginx
+  host: api.kenzup.local
+  path: /
+  pathType: Prefix
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+  autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 180

@@ -55,7 +55,36 @@ helm upgrade --install metrics-server metrics-server/metrics-server \
 
 kubectl -n kube-system rollout status deployment/metrics-server --timeout=120s
 kubectl top nodes
+## metallb
 
+docker network inspect kind --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+
+kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.8/config/manifests/metallb-native.yaml
+kubectl -n metallb-system rollout status deploy/controller --timeout=180s
+kubectl -n metallb-system rollout status ds/speaker --timeout=180s
+
+add config : 
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: kind-pool
+  namespace: metallb-system
+spec:
+  addresses:
+    - 172.18.255.200-172.18.255.210
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: kind-l2
+  namespace: metallb-system
+
+  apply it 
+
+sudo nano /etc/hosts
+172.18.255.200 api.kenzup.local
+
+curl -i http://api.kenzup.local/docs
 # 3 Build & Load Your Local Images into Kind
 
 TAG="local-$(git rev-parse --short HEAD 2>/dev/null || echo dev)"
@@ -111,36 +140,7 @@ kubectl -n kenzup get secret localstack-auth -o jsonpath='{.data.LOCALSTACK_AUTH
 kubectl -n kenzup logs deploy/localstack --tail=80 | grep -iE "sqs-init|ready|token|error" || true
 kubectl -n kenzup exec deploy/localstack -- awslocal sqs list-queues
 
-## metallb
 
-docker network inspect kind --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
-
-kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.8/config/manifests/metallb-native.yaml
-kubectl -n metallb-system rollout status deploy/controller --timeout=180s
-kubectl -n metallb-system rollout status ds/speaker --timeout=180s
-
-add config : 
-apiVersion: metallb.io/v1beta1
-kind: IPAddressPool
-metadata:
-  name: kind-pool
-  namespace: metallb-system
-spec:
-  addresses:
-    - 172.18.255.200-172.18.255.210
----
-apiVersion: metallb.io/v1beta1
-kind: L2Advertisement
-metadata:
-  name: kind-l2
-  namespace: metallb-system
-
-  apply it 
-
-sudo nano /etc/hosts
-172.18.255.200 api.kenzup.local
-
-curl -i http://api.kenzup.local/docs
 
 
 
@@ -154,3 +154,39 @@ curl -i http://api.kenzup.local/docs
 ## check postgres db 
   kubectl -n kenzup exec postgres-postgresql-0 -- env PGPASSWORD=paypassword \
   psql -U payuser -d payments_db -c "SELECT payment_id, idempotency_key, amount, currency, status FROM payments;"
+
+
+  ## HELM 
+
+
+helm lint ./helm/kenzup-platform
+helm upgrade --install kenzup-platform ./helm/kenzup-platform \
+  --namespace kenzup --dry-run --debug | head -n 40
+
+helm upgrade --install kenzup-platform ./helm/kenzup-platform --namespace kenzup --wait
+
+helm template kenzup-platform ./helm/kenzup-platform \
+  --namespace kenzup \
+  --set ingress.enabled=true \
+  -s templates/ingress.yaml
+
+helm lint ./helm/kenzup-platform
+
+helm upgrade --install kenzup-platform ./helm/kenzup-platform \
+  --namespace kenzup \
+  --set ingress.enabled=true \
+  --wait
+
+helm lint ./helm/kenzup-platform                                      
+helm upgrade --install kenzup-platform ./helm/kenzup-platform \                           
+  --namespace kenzup \
+  --set ingress.enabled=true \
+  --set autoscaling.enabled=true \
+  --wait
+
+helm upgrade --install kenzup-platform ./helm/kenzup-platform \
+  --namespace kenzup \
+  --set ingress.enabled=true \
+  --set autoscaling.enabled=true \
+  --wait
+kubectl -n kenzup describe hpa kenzup-api-hpa
