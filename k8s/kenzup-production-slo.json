@@ -5,7 +5,7 @@
   "tags": ["kenzup", "payments", "slo", "sla", "kubernetes", "istio"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "liveNow": false,
   "time": {
@@ -107,7 +107,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - (sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\"}[5m])), 1))"
+          "expr": "(\n  1 - (\n    (sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\",status=~\"5..\"}[5m])) or vector(0))\n    / clamp_min(sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\"}[5m])), 1)\n  )\n)\nor vector(1) * (0 * sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\"}[5m])) + 1)"
         }
       ]
     },
@@ -274,7 +274,7 @@
         {
           "refId": "A",
           "legendFormat": "drift_rate",
-          "expr": "sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\",handler=\"/v1/payments\",status=\"202\"}[5m])) - sum(rate(kenzup_worker_payments_total{namespace=\"$namespace\",status=\"COMPLETED\"}[5m]))"
+          "expr": "(sum(rate(http_requests_total{namespace=\"$namespace\",service=\"api\",handler=\"/v1/payments\",status=\"202\"}[5m])) or vector(0)) - (sum(rate(kenzup_worker_payments_total{namespace=\"$namespace\",status=\"COMPLETED\"}[5m])) or vector(0))"
         }
       ]
     },
