@@ -230,5 +230,10 @@ kubectl apply -n argocd --server-side --force-conflicts \
 
 kubectl -n argocd get secret argocd-initial-admin-secret \
   -o jsonpath="{.data.password}" | base64 -d && echo
+<<<<<<< HEAD
+##
+##
+=======
 
 
+>>>>>>> 9829f089db26a23c957199baf29989c88c8039b2
