@@ -10,7 +10,7 @@ from psycopg2 import errors as pg_errors
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="KenzUp Local Payment API")
-#
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
