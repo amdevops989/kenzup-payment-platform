@@ -190,3 +190,15 @@ helm upgrade --install kenzup-platform ./helm/kenzup-platform \
   --set autoscaling.enabled=true \
   --wait
 kubectl -n kenzup describe hpa kenzup-api-hpa
+
+
+stoping and restarting kind cluster
+
+docker ps --filter "label=io.x-k8s.kind.cluster=kenzup-local" --format "{{.Names}}"
+docker stop $(docker ps -q --filter "label=io.x-k8s.kind.cluster=kenzup-local")
+docker start $(docker ps -aq --filter "label=io.x-k8s.kind.cluster=kenzup-local")
+# Pause
+docker pause $(docker ps -q --filter "label=io.x-k8s.kind.cluster=kenzup-local")
+
+# Resume
+docker unpause $(docker ps -q --filter "label=io.x-k8s.kind.cluster=kenzup-local")
