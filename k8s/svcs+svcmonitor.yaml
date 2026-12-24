@@ -1,0 +1,84 @@
+# Source: kenzup-platform/templates/service-api.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: kenzup
+  labels:
+    app: api
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: kenzup-platform-0.1.0
+spec:
+  selector:
+    app: api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000
+      targetPort: 8000
+---
+# Source: kenzup-platform/templates/service-worker.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker
+  namespace: kenzup
+  labels:
+    app: worker
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: kenzup-platform-0.1.0
+spec:
+  selector:
+    app: worker
+  ports:
+    - name: metrics
+      protocol: TCP
+      port: 8000
+      targetPort: 8000
+---
+# Source: kenzup-platform/templates/servicemonitor.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kenzup-api
+  namespace: kenzup
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: kenzup-platform-0.1.0
+spec:
+  selector:
+    matchLabels:
+      app: api
+  namespaceSelector:
+    matchNames:
+      - kenzup
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+# Source: kenzup-platform/templates/servicemonitor.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kenzup-worker
+  namespace: kenzup
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: kenzup-platform-0.1.0
+spec:
+  selector:
+    matchLabels:
+      app: worker
+  namespaceSelector:
+    matchNames:
+      - kenzup
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+

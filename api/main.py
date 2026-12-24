@@ -6,17 +6,20 @@ import psycopg2
 import redis
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 from psycopg2 import errors as pg_errors
 from pydantic import BaseModel, Field
-#
+
 app = FastAPI(title="KenzUp Local Payment API")
-#
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 r = redis.from_url(os.getenv("REDIS_URL"), decode_responses=True)
 sqs = boto3.client("sqs", endpoint_url=os.getenv("SQS_ENDPOINT"))

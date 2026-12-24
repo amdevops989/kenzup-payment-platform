@@ -232,7 +232,7 @@ kubectl -n argocd get secret argocd-initial-admin-secret \
   -o jsonpath="{.data.password}" | base64 -d && echo
 
 
-
+## istio
 curl -L https://istio.io/downloadIstio | sh -
 cd istio-*
 export PATH="$PWD/bin:$PATH"
@@ -241,3 +241,28 @@ kubectl config use-context kind-kenzup-local
 istioctl install --set profile=demo -y
 
 kubectl label namespace kenzup istio-injection=enabled --overwrite
+
+
+## monitoring 
+
+kubectl config use-context kind-kenzup-local
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+
+helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  -f monitoring-values.yaml \
+  --wait
+
+## istio helm 
+
+kubectl config use-context kind-kenzup-local
+helm repo add istio https://istio-release.storage.googleapis.com/charts
+helm repo update
+
+
+## fixed
+  cd ~/istio-1.32.2
+istioctl install --set profile=demo \
+  --set hub=docker.io/istio \
+  --set tag=1.32.2 \
+  -y

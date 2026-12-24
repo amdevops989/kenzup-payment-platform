@@ -11,6 +11,8 @@ spec:
   selector:
     app: api
   ports:
-    - port: {{ .Values.api.port }}
+    - name: {{ .Values.api.service.portName | default "http" }}
+      protocol: TCP
+      port: {{ .Values.api.port }}
       targetPort: {{ .Values.api.port }}
 {{- end }}

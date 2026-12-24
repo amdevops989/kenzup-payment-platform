@@ -1,0 +1,45 @@
+{{- if and .Values.api.enabled .Values.api.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kenzup-api
+  namespace: {{ .Values.namespace }}
+  labels:
+    release: kube-prometheus-stack
+    {{- include "kenzup-platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: api
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.namespace }}
+  endpoints:
+    - port: {{ .Values.api.service.portName | default "http" }}
+      path: {{ .Values.api.metrics.path }}
+      interval: {{ .Values.api.metrics.interval }}
+      scrapeTimeout: {{ .Values.api.metrics.scrapeTimeout }}
+{{- end }}
+---
+{{- if and .Values.worker.enabled .Values.worker.service.enabled .Values.worker.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kenzup-worker
+  namespace: {{ .Values.namespace }}
+  labels:
+    release: kube-prometheus-stack
+    {{- include "kenzup-platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: worker
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.namespace }}
+  endpoints:
+    - port: {{ .Values.worker.service.portName | default "metrics" }}
+      path: {{ .Values.worker.metrics.path }}
+      interval: {{ .Values.worker.metrics.interval }}
+      scrapeTimeout: {{ .Values.worker.metrics.scrapeTimeout }}
+{{- end }}

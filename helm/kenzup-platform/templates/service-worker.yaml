@@ -1,0 +1,18 @@
+{{- if and .Values.worker.enabled .Values.worker.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: worker
+    {{- include "kenzup-platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: worker
+  ports:
+    - name: {{ .Values.worker.service.portName | default "metrics" }}
+      protocol: TCP
+      port: {{ .Values.worker.service.port }}
+      targetPort: {{ .Values.worker.service.port }}
+{{- end }}

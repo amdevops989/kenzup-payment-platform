@@ -1,6 +1,7 @@
 namespace: kenzup
 configMapRefName: kenzup-services-config
 secretRefName: kenzup-db-creds
+
 api:
   enabled: true
   replicas: 1
@@ -11,6 +12,14 @@ api:
   nodeSelector:
     kenzup.io/pool: api
   port: 8000
+  service:
+    portName: http
+  metrics:
+    enabled: true
+    path: /metrics
+    interval: 15s
+    scrapeTimeout: 10s
+
 worker:
   enabled: true
   replicas: 1
@@ -20,6 +29,16 @@ worker:
     pullPolicy: IfNotPresent
   nodeSelector:
     kenzup.io/pool: worker
+  service:
+    enabled: true
+    port: 8000
+    portName: metrics
+  metrics:
+    enabled: true
+    path: /metrics
+    interval: 15s
+    scrapeTimeout: 10s
+
 # ingress:
 #   enabled: enabled
 #   name: kenzup-api-ingress
@@ -30,6 +49,7 @@ worker:
 #   annotations:
 #     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
 #     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
 gateway:
   enabled: true
   name: kenzup-gateway
@@ -38,6 +58,7 @@ gateway:
   host: api.kenzup.local
   path: /
   pathType: PathPrefix
+
 autoscaling:
   enabled: enabled
   minReplicas: 1
@@ -47,5 +68,6 @@ autoscaling:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 180
+
 image:
   tag: sha-1ef4ede7b33b
