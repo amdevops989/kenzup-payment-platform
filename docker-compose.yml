@@ -1,14 +1,14 @@
 services:
-  frontend:
-    image: nginx:alpine
-    container_name: kenzup-frontend
-    ports:
-      - "3000:80"
-    volumes:
-      - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
-    depends_on:
-      api:
-        condition: service_started
+  # frontend:
+  #   image: nginx:alpine
+  #   container_name: kenzup-frontend
+  #   ports:
+  #     - "3000:80"
+  #   volumes:
+  #     - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
+  #   depends_on:
+  #     api:
+  #       condition: service_started
   postgres:
     image: postgres:16-alpine
     container_name: kenzup-postgres
