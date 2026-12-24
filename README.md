@@ -230,10 +230,14 @@ kubectl apply -n argocd --server-side --force-conflicts \
 
 kubectl -n argocd get secret argocd-initial-admin-secret \
   -o jsonpath="{.data.password}" | base64 -d && echo
-<<<<<<< HEAD
-##
-##
-=======
 
 
->>>>>>> 9829f089db26a23c957199baf29989c88c8039b2
+
+curl -L https://istio.io/downloadIstio | sh -
+cd istio-*
+export PATH="$PWD/bin:$PATH"
+
+kubectl config use-context kind-kenzup-local
+istioctl install --set profile=demo -y
+
+kubectl label namespace kenzup istio-injection=enabled --overwrite

@@ -20,16 +20,24 @@ worker:
     pullPolicy: IfNotPresent
   nodeSelector:
     kenzup.io/pool: worker
-ingress:
-  enabled: enabled
-  name: kenzup-api-ingress
-  className: nginx
+# ingress:
+#   enabled: enabled
+#   name: kenzup-api-ingress
+#   className: nginx
+#   host: api.kenzup.local
+#   path: /
+#   pathType: Prefix
+#   annotations:
+#     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+#     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+gateway:
+  enabled: true
+  name: kenzup-gateway
+  routeName: kenzup-api-route
+  className: istio
   host: api.kenzup.local
   path: /
-  pathType: Prefix
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+  pathType: PathPrefix
 autoscaling:
   enabled: enabled
   minReplicas: 1

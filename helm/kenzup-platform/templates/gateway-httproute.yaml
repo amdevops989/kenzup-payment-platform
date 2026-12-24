@@ -1,0 +1,42 @@
+{{- if and .Values.gateway.enabled .Values.api.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.name | default "kenzup-gateway" }}
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: kenzup-platform
+spec:
+  gatewayClassName: {{ .Values.gateway.className | default "istio" }}
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: {{ .Values.gateway.host | quote }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Values.gateway.routeName | default "kenzup-api-route" }}
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: kenzup-platform
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.name | default "kenzup-gateway" }}
+      sectionName: http
+  hostnames:
+    - {{ .Values.gateway.host | quote }}
+  rules:
+    - matches:
+        - path:
+            type: {{ .Values.gateway.pathType | default "PathPrefix" }}
+            value: {{ .Values.gateway.path | default "/" | quote }}
+      backendRefs:
+        - name: kenzup-api
+          port: {{ .Values.api.port | default 8000 }}
+          weight: 100
+{{- end }}

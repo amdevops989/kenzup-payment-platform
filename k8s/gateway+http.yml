@@ -1,0 +1,42 @@
+# Source: kenzup-platform/templates/gateway-httproute.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: kenzup-gateway
+  namespace: kenzup
+  labels:
+    app.kubernetes.io/part-of: kenzup-platform
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "api.kenzup.local"
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Source: kenzup-platform/templates/gateway-httproute.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kenzup-api-route
+  namespace: kenzup
+  labels:
+    app.kubernetes.io/part-of: kenzup-platform
+spec:
+  parentRefs:
+    - name: kenzup-gateway
+      sectionName: http
+  hostnames:
+    - "api.kenzup.local"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/"
+      backendRefs:
+        - name: kenzup-api
+          port: 8000
+          weight: 100
