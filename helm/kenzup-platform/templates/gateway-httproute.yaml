@@ -36,7 +36,7 @@ spec:
             type: {{ .Values.gateway.pathType | default "PathPrefix" }}
             value: {{ .Values.gateway.path | default "/" | quote }}
       backendRefs:
-        - name: kenzup-api
+        - name: api
           port: {{ .Values.api.port | default 8000 }}
           weight: 100
 {{- end }}
