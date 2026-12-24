@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: kenzup
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      nodeSelector:
+        kenzup.io/pool: api
+      containers:
+        - name: api
+          image: kenzup/api:local-c3ee62b
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: kenzup-services-config
+            - secretRef:
+                name: kenzup-db-creds
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: kenzup
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: kenzup
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      nodeSelector:
+        kenzup.io/pool: worker
+      containers:
+        - name: worker
+          image: kenzup/worker:local-c3ee62b
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: kenzup-services-config
+            - secretRef:
+                name: kenzup-db-creds
+# ---
+# apiVersion: v1
+# kind: Deployment
+# metadata:
+#   name: frontend
+#   namespace: kenzup
+# spec:
+#   replicas: 1
+#   selector:
+#     matchLabels:
+#       app: frontend
+#   template:
+#     metadata:
+#       labels:
+#         app: frontend
+#     spec:
+#       nodeSelector:
+#         kenzup.io/pool: api
+#       containers:
+#         - name: frontend
+#           image: nginx:alpine
+#           imagePullPolicy: IfNotPresent
+#           ports:
+#             - containerPort: 80
+#           volumeMounts:
+#             - name: index-html
+#               mountPath: /usr/share/nginx/html/index.html
+#               subPath: index.html
+#               readOnly: true
+#       volumes:
+#         - name: index-html
+#           configMap:
+#             name: frontend-index-html
+# ---
+# apiVersion: v1
+# kind: Service
+# metadata:
+#   name: frontend
+#   namespace: kenzup
+# spec:
+#   selector:
+#     app: frontend
+#   ports:
+#     - port: 80
+#       targetPort: 80

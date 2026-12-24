@@ -1,0 +1,112 @@
+name: KenzUp GitOps CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'argocd/**'
+      - 'README.md'
+      - '*.md'
+
+env:
+  REGISTRY: docker.io
+  HELM_RELEASE: kenzup-platform
+  HELM_CHART: ./helm/kenzup-platform
+  VALUES_FILE: helm/kenzup-platform/values.yaml
+  K8S_NAMESPACE: kenzup
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint and render Helm chart
+        run: |
+          helm lint "${HELM_CHART}"
+          helm template "${HELM_RELEASE}" "${HELM_CHART}" -n "${K8S_NAMESPACE}" --debug > /dev/null
+
+      - name: Validate Dockerfiles (syntax check)
+        run: |
+          docker build --check -f api/Dockerfile api
+          docker build --check -f worker/Dockerfile worker
+          # docker build --check -f frontend/Dockerfile frontend
+
+  build-scan-push:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Compute immutable tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@v0.2.2
+
+      - name: Build, scan with Trivy, and push api, worker, frontend
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          NS="${{ secrets.DOCKERHUB_USERNAME }}"
+          for svc in api worker frontend; do
+            REPO="${NS}/kenzup-${svc}"
+            IMG_SHA="${REPO}:${TAG}"
+
+            docker build \
+              -t "${IMG_SHA}" \
+              -t "${REPO}:latest" \
+              -f "${svc}/Dockerfile" \
+              "${svc}"
+
+            trivy image \
+              --scanners vuln \
+              --severity HIGH,CRITICAL \
+              --ignore-unfixed \
+              --exit-code 1 \
+              "${IMG_SHA}"
+
+            docker push "${IMG_SHA}"
+            docker push "${REPO}:latest"
+          done
+
+      - name: Update image tag in Helm values.yaml
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          NS: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          # Updates `tag: "..."` in values.yaml (adjust path if you use yq / separate per-service tags)
+          yq -i '.image.tag = strenv(TAG)' "${VALUES_FILE}"
+          yq -i '.api.image.repository = strenv(NS) + "/kenzup-api"' "${VALUES_FILE}"
+          yq -i '.worker.image.repository = strenv(NS) + "/kenzup-worker"' "${VALUES_FILE}"
+          # yq -i '.frontend.image.repository = strenv(NS) + "/kenzup-frontend"' "${VALUES_FILE}"
+
+      - name: Commit and push updated tag for ArgoCD
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${VALUES_FILE}"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(gitops): bump image tag to ${{ steps.meta.outputs.tag }} [skip ci]"
+          git push origin main

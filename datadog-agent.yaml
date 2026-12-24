@@ -1,0 +1,39 @@
+kind: DatadogAgent
+apiVersion: datadoghq.com/v2alpha1
+metadata:
+  name: datadog
+  namespace: datadog
+spec:
+  global:
+    clusterName: kind-kenzup-local
+    site: datadoghq.eu
+    credentials:
+      apiSecret:
+        secretName: datadog-secret
+        keyName: api-key
+    registry: docker.io/datadog
+    tags:
+      - "env:dev"
+      - "project:kenzup"
+  override:
+    nodeAgent:
+      env:
+        - name: DD_HOSTNAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+  features:
+    clusterChecks:
+      enabled: true
+    orchestratorExplorer:
+      enabled: false
+    logCollection:
+      enabled: true
+      containerCollectAll: true
+    apm:
+      instrumentation:
+        enabled: true
+        targets:
+          - name: default-target
+            ddTraceVersions:
+              python: "4"

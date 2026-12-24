@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kenzup-platform
+description: Helm chart for Kenz'Up payment API and async worker
+type: application
+version: 0.1.0
+appVersion: "local-c3ee62b"
