@@ -159,6 +159,24 @@ kubectl -n kenzup exec deploy/localstack -- awslocal sqs list-queues
   ## HELM 
 
 
+Why use both commands in CI/CD?
+Helm Chart
+
+Chart.yaml + values.yaml + templates/
+
+Step 1: helm lint
+
+Checks chart structure and common errors
+
+Step 2: helm template
+
+Checks whether templates can be rendered
+
+Both successful
+Continue CI/CD pipeline
+
+Proceed to deployment validation or Helm upgrade
+
 helm lint ./helm/kenzup-platform
 helm upgrade --install kenzup-platform ./helm/kenzup-platform \
   --namespace kenzup --dry-run --debug | head -n 40
@@ -202,3 +220,13 @@ docker pause $(docker ps -q --filter "label=io.x-k8s.kind.cluster=kenzup-local")
 
 # Resume
 docker unpause $(docker ps -q --filter "label=io.x-k8s.kind.cluster=kenzup-local")
+
+
+## argocd : 
+kubectl config use-context kind-kenzup-local
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath="{.data.password}" | base64 -d && echo
