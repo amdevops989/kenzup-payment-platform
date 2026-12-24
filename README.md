@@ -209,7 +209,7 @@ helm upgrade --install kenzup-platform ./helm/kenzup-platform \
   --wait
 kubectl -n kenzup describe hpa kenzup-api-hpa
 
-## debuging the worker and sqs  ::::!!!!
+## debuging the worker and sqs  ::::!!!! ##
 kubectl -n kenzup exec deploy/worker -c worker -- python3 -c "import os, boto3
 sqs = boto3.client('sqs', endpoint_url=os.getenv('SQS_ENDPOINT'))
 q = os.getenv('SQS_QUEUE_URL')
