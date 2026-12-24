@@ -209,6 +209,15 @@ helm upgrade --install kenzup-platform ./helm/kenzup-platform \
   --wait
 kubectl -n kenzup describe hpa kenzup-api-hpa
 
+## debuging the worker and sqs  ::::!!!!
+kubectl -n kenzup exec deploy/worker -c worker -- python3 -c "import os, boto3
+sqs = boto3.client('sqs', endpoint_url=os.getenv('SQS_ENDPOINT'))
+q = os.getenv('SQS_QUEUE_URL')
+print(sqs.get_queue_attributes(QueueUrl=q, AttributeNames=['ApproximateNumberOfMessages','ApproximateNumberOfMessagesNotVisible','RedrivePolicy'])['Attributes'])"
+
+
+## grafana password 
+kubectl -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath="{.data.admin-password}" | base64 --decode ; echo
 
 stoping and restarting kind cluster
 
