@@ -21,7 +21,7 @@ worker:
   nodeSelector:
     kenzup.io/pool: worker
 ingress:
-  enabled: false
+  enabled: enabled
   name: kenzup-api-ingress
   className: nginx
   host: api.kenzup.local
@@ -31,7 +31,7 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
 autoscaling:
-  enabled: false
+  enabled: enabled
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 70
