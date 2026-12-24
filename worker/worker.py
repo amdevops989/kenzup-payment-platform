@@ -6,7 +6,7 @@ import boto3
 import psycopg2
 
 running = True
-
+##
 
 def handle_sigterm(signum, frame):
     global running
