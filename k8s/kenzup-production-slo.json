@@ -246,7 +246,7 @@
         {
           "refId": "A",
           "legendFormat": "{{stage}}",
-          "expr": "sum by (stage) (rate(kenzup_worker_errors_total{namespace=\"$namespace\"}[5m]))"
+          "expr": "sum by (stage) (rate(kenzup_worker_errors_total{namespace="$namespace"}[5m])) or vector(0)"
         }
       ]
     },

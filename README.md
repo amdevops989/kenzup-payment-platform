@@ -219,6 +219,64 @@ print(sqs.get_queue_attributes(QueueUrl=q, AttributeNames=['ApproximateNumberOfM
 ## grafana password 
 kubectl -n monitoring get secret kube-prometheus-stack-grafana -o jsonpath="{.data.admin-password}" | base64 --decode ; echo
 
+## kiali 
+helm upgrade --install kiali-server kiali/kiali-server \
+  --namespace istio-system \
+  --create-namespace \
+  --set auth.strategy=anonymous \
+  --set deployment.logger.log_level=info \
+  --set external_services.prometheus.url="http://kube-prometheus-stack-prometheus.monitoring:9090" \
+  --set external_services.grafana.enabled=true \
+  --set external_services.grafana.in_cluster_url="http://kube-prometheus-stack-grafana.monitoring:80" \
+  --set external_services.grafana.url="http://localhost:3000"
+
+helm show chart oci://ghcr.io/grafana/helm-charts/alloy
+
+cat <<'EOF' > alloy-values.yaml
+alloy:
+  configMap:
+    content: |
+      discovery.kubernetes "pods" {
+        role = "pod"
+        namespaces { names = ["kenzup", "istio-system"] }
+      }
+
+      discovery.relabel "kenzup_logs" {
+        targets = discovery.kubernetes.pods.targets
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+      }
+
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.kenzup_logs.output
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+EOF
+
+helm upgrade --install alloy oci://ghcr.io/grafana/helm-charts/alloy \
+  --namespace monitoring \
+  --create-namespace \
+  -f alloy-values.yaml
+
+  it works nicely 
+
+## stoping kind
 stoping and restarting kind cluster
 
 docker ps --filter "label=io.x-k8s.kind.cluster=kenzup-local" --format "{{.Names}}"
