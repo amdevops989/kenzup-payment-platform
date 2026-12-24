@@ -61,8 +61,6 @@ jobs:
 
       - name: Install Trivy
         uses: aquasecurity/setup-trivy@v0.2.2
-        with:
-          cache: true
 
       - name: Build, scan with Trivy, and push api, worker, frontend
         run: |
