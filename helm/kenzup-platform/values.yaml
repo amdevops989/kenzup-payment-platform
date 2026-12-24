@@ -6,7 +6,6 @@ api:
   replicas: 1
   image:
     repository: devopsflow999/kenzup-api
-    tag: sha-3a441e28edf6
     pullPolicy: IfNotPresent
   nodeSelector:
     kenzup.io/pool: api
@@ -23,7 +22,6 @@ worker:
   replicas: 1
   image:
     repository: devopsflow999/kenzup-worker
-    tag: sha-3a441e28edf6
     pullPolicy: IfNotPresent
   nodeSelector:
     kenzup.io/pool: worker
