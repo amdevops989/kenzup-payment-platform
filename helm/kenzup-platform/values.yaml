@@ -62,4 +62,4 @@ autoscaling:
     scaleDown:
       stabilizationWindowSeconds: 180
 image:
-  tag: sha-7d3bb5f6db8b
+  tag: sha-6f77b5a33d9a
