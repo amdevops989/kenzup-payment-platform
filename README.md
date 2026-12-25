@@ -154,6 +154,16 @@ kubectl -n kenzup exec deploy/localstack -- awslocal sqs list-queues
 ## check postgres db 
   kubectl -n kenzup exec postgres-postgresql-0 -- env PGPASSWORD=paypassword \
   psql -U payuser -d payments_db -c "SELECT payment_id, idempotency_key, amount, currency, status FROM payments;"
+  
+## 100 requests burst stress
+RUN_ID=$(date +%s)
+
+seq 1 100 | xargs -P 15 -I{} curl -sS -o /dev/null -w "%{http_code}\n" \
+  -X POST "http://api.kenzup.local/v1/payments" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: kenzup-${RUN_ID}-{}" \
+  -d '{"wallet_id":"w-1","merchant_id":"m-1","amount":100,"currency":"MAD"}' \
+  | sort | uniq -c
 
 
   ## HELM 
