@@ -8,7 +8,7 @@ api:
     repository: devopsflow999/kenzup-api
     pullPolicy: IfNotPresent
   nodeSelector:
-    # kenzup.io/pool: all-in-one
+  # kenzup.io/pool: all-in-one
   port: 8000
   service:
     portName: http
@@ -24,7 +24,7 @@ worker:
     repository: devopsflow999/kenzup-worker
     pullPolicy: IfNotPresent
   nodeSelector:
-    # kenzup.io/pool: all-in-one
+  # kenzup.io/pool: all-in-one
   service:
     enabled: true
     port: 8000
@@ -62,4 +62,4 @@ autoscaling:
     scaleDown:
       stabilizationWindowSeconds: 180
 image:
-  tag: sha-6f77b5a33d9a
+  tag: sha-12cddf5992a3
