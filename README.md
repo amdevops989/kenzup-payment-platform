@@ -230,6 +230,13 @@ helm upgrade --install kiali-server kiali/kiali-server \
   --set external_services.grafana.in_cluster_url="http://kube-prometheus-stack-grafana.monitoring:80" \
   --set external_services.grafana.url="http://localhost:3000"
 
+## loki
+
+  helm upgrade --install loki grafana-community/loki \                                    
+  --namespace monitoring \
+  --create-namespace \
+  -f loki-values.yaml
+
 helm show chart oci://ghcr.io/grafana/helm-charts/alloy
 
 cat <<'EOF' > alloy-values.yaml
@@ -275,6 +282,16 @@ helm upgrade --install alloy oci://ghcr.io/grafana/helm-charts/alloy \
   -f alloy-values.yaml
 
   it works nicely 
+
+## keda
+
+helm repo add kedacore https://kedacore.github.io/charts
+helm repo update
+
+helm upgrade --install keda kedacore/keda \
+  --namespace keda \
+  --create-namespace \
+  --wait
 
 ## stoping kind
 stoping and restarting kind cluster

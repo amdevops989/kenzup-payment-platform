@@ -8,7 +8,7 @@ api:
     repository: devopsflow999/kenzup-api
     pullPolicy: IfNotPresent
   nodeSelector:
-    kenzup.io/pool: api
+    # kenzup.io/pool: all-in-one
   port: 8000
   service:
     portName: http
@@ -24,7 +24,7 @@ worker:
     repository: devopsflow999/kenzup-worker
     pullPolicy: IfNotPresent
   nodeSelector:
-    kenzup.io/pool: worker
+    # kenzup.io/pool: all-in-one
   service:
     enabled: true
     port: 8000
@@ -53,7 +53,7 @@ gateway:
   path: /
   pathType: PathPrefix
 autoscaling:
-  enabled: enabled
+  enabled: true
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 70

@@ -1,0 +1,198 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: localstack-sqs-exporter-script
+  namespace: kenzup
+  labels:
+    app: localstack-sqs-exporter
+data:
+  exporter.py: |
+    import os
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import boto3
+
+    ENDPOINT_URL = os.getenv("SQS_ENDPOINT_URL", "http://localstack.kenzup.svc.cluster.local:4566")
+    REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+    QUEUES = [
+        q.strip()
+        for q in os.getenv(
+            "SQS_QUEUES",
+            "payment-queue,payment-dlq",
+        ).split(",")
+        if q.strip()
+    ]
+    POLL_INTERVAL = int(os.getenv("POLL_INTERVAL_SECONDS", "15"))
+
+    sqs = boto3.client(
+        "sqs",
+        endpoint_url=ENDPOINT_URL,
+        region_name=REGION,
+        aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID", "test"),
+        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY", "test"),
+    )
+
+    LOCK = threading.Lock()
+    LATEST_METRICS = ""
+    READY = False
+
+    def collect_metrics() -> str:
+        lines = [
+            "# HELP aws_sqs_approximate_number_of_messages_visible Visible messages in SQS queue",
+            "# TYPE aws_sqs_approximate_number_of_messages_visible gauge",
+            "# HELP aws_sqs_approximate_number_of_messages_not_visible In-flight messages in SQS queue",
+            "# TYPE aws_sqs_approximate_number_of_messages_not_visible gauge",
+            "# HELP aws_sqs_approximate_number_of_messages_delayed Delayed messages in SQS queue",
+            "# TYPE aws_sqs_approximate_number_of_messages_delayed gauge",
+            "# HELP aws_sqs_exporter_queue_up Whether polling succeeded for a queue (1=ok, 0=error)",
+            "# TYPE aws_sqs_exporter_queue_up gauge",
+            "# HELP aws_sqs_exporter_poll_errors_total Total SQS polling errors",
+            "# TYPE aws_sqs_exporter_poll_errors_total counter",
+        ]
+        errors = 0
+        for qname in QUEUES:
+            lbl = f'queue_name="{qname}"'
+            try:
+                qurl = sqs.get_queue_url(QueueName=qname)["QueueUrl"]
+                attrs = sqs.get_queue_attributes(
+                    QueueUrl=qurl,
+                    AttributeNames=[
+                        "ApproximateNumberOfMessages",
+                        "ApproximateNumberOfMessagesNotVisible",
+                        "ApproximateNumberOfMessagesDelayed",
+                    ],
+                )["Attributes"]
+                vis = attrs.get("ApproximateNumberOfMessages", "0")
+                nvis = attrs.get("ApproximateNumberOfMessagesNotVisible", "0")
+                delayed = attrs.get("ApproximateNumberOfMessagesDelayed", "0")
+                lines.append(f"aws_sqs_approximate_number_of_messages_visible{{{lbl}}} {vis}")
+                lines.append(f"aws_sqs_approximate_number_of_messages_not_visible{{{lbl}}} {nvis}")
+                lines.append(f"aws_sqs_approximate_number_of_messages_delayed{{{lbl}}} {delayed}")
+                lines.append(f"aws_sqs_exporter_queue_up{{{lbl}}} 1")
+            except Exception as exc:
+                errors += 1
+                lines.append(f"aws_sqs_exporter_queue_up{{{lbl}}} 0")
+                lines.append(f"# ERROR polling {qname}: {exc}")
+        lines.append(f"aws_sqs_exporter_poll_errors_total {errors}")
+        return "\n".join(lines) + "\n"
+
+    def poll_loop():
+        global LATEST_METRICS, READY
+        while True:
+            payload = collect_metrics()
+            with LOCK:
+                LATEST_METRICS = payload
+                READY = True
+            time.sleep(POLL_INTERVAL)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/metrics":
+                self.send_response(404)
+                self.end_headers()
+                return
+            with LOCK:
+                ready = READY
+                body = LATEST_METRICS.encode("utf-8")
+            if not ready:
+                self.send_response(503)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    if __name__ == "__main__":
+        initial = collect_metrics()
+        with LOCK:
+            LATEST_METRICS = initial
+            READY = True
+        threading.Thread(target=poll_loop, daemon=True).start()
+        ThreadingHTTPServer(("0.0.0.0", 9101), Handler).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: localstack-sqs-exporter
+  namespace: kenzup
+  labels:
+    app: localstack-sqs-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: localstack-sqs-exporter
+  template:
+    metadata:
+      labels:
+        app: localstack-sqs-exporter
+    spec:
+      containers:
+        - name: exporter
+          image: python:3.12-slim
+          command: ["sh", "-c", "pip install --no-cache-dir boto3 && python /scripts/exporter.py"]
+          ports:
+            - name: metrics
+              containerPort: 9101
+          env:
+            - name: SQS_ENDPOINT_URL
+              value: "http://localstack.kenzup.svc.cluster.local:4566"
+            - name: AWS_DEFAULT_REGION
+              value: "us-east-1"
+            - name: SQS_QUEUES
+              value: "payment-queue,payment-dlq"
+            - name: POLL_INTERVAL_SECONDS
+              value: "15"
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9101
+            initialDelaySeconds: 20
+            periodSeconds: 15
+      volumes:
+        - name: script
+          configMap:
+            name: localstack-sqs-exporter-script
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: localstack-sqs-exporter
+  namespace: kenzup
+  labels:
+    app: localstack-sqs-exporter
+spec:
+  selector:
+    app: localstack-sqs-exporter
+  ports:
+    - name: metrics
+      port: 9101
+      targetPort: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: localstack-sqs-exporter
+  namespace: kenzup
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: localstack-sqs-exporter
+  namespaceSelector:
+    matchNames:
+      - kenzup
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
