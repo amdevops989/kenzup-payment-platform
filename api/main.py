@@ -19,16 +19,30 @@ def init_sentry() -> None:
     dsn = os.getenv("SENTRY_DSN", "").strip()
     if not dsn:
         return
-    sentry_sdk.init(
-        dsn=dsn,
-        environment=os.getenv("SENTRY_ENVIRONMENT", "kind-kenzup-local-2"),
-        traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2")),
-        send_default_pii=False,
-        integrations=[
-            StarletteIntegration(failed_request_status_codes=set(range(500, 600))),
-            FastApiIntegration(failed_request_status_codes=set(range(500, 600))),
-        ],
-    )
+
+    environment = os.getenv("SENTRY_ENVIRONMENT", "kind-kenzup-local-2")
+    traces_sample_rate = float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2"))
+
+    try:
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=environment,
+            traces_sample_rate=traces_sample_rate,
+            integrations=[
+                StarletteIntegration(failed_request_status_codes=set(range(500, 600))),
+                FastApiIntegration(failed_request_status_codes=set(range(500, 600))),
+            ],
+        )
+    except TypeError:
+        try:
+            sentry_sdk.init(
+                dsn=dsn,
+                environment=environment,
+                traces_sample_rate=traces_sample_rate,
+            )
+        except TypeError:
+            sentry_sdk.init(dsn=dsn)
+
     sentry_sdk.set_tag("service", "api")
 
 
