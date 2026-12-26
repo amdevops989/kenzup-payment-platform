@@ -5,3 +5,4 @@ redis
 boto3
 psycopg2-binary
 prometheus-fastapi-instrumentator
+sentry-sdk[fastapi]

@@ -4,9 +4,23 @@ import signal
 import time
 import boto3
 import psycopg2
+import sentry_sdk
 from prometheus_client import Counter, Histogram, start_http_server
 
 running = True
+
+
+def init_sentry() -> None:
+    dsn = os.getenv("SENTRY_DSN", "").strip()
+    if not dsn:
+        return
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=os.getenv("SENTRY_ENVIRONMENT", "kind-kenzup-local-2"),
+        traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2")),
+        send_default_pii=False,
+    )
+    sentry_sdk.set_tag("service", "worker")
 
 
 def handle_sigterm(signum, frame):
@@ -17,6 +31,8 @@ def handle_sigterm(signum, frame):
 
 signal.signal(signal.SIGTERM, handle_sigterm)
 signal.signal(signal.SIGINT, handle_sigterm)
+
+init_sentry()
 
 sqs = boto3.client("sqs", endpoint_url=os.getenv("SQS_ENDPOINT"))
 QUEUE_URL = os.getenv("SQS_QUEUE_URL")
@@ -39,36 +55,68 @@ WORKER_ERRORS = Counter(
 )
 
 
-def process_payment(msg_body):
+def claim_payment(conn, payment_id: str) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE payments
+            SET status = 'PROCESSING'
+            WHERE payment_id = %s AND status = 'PENDING'
+            RETURNING payment_id
+            """,
+            (payment_id,),
+        )
+        claimed = cur.fetchone() is not None
+    conn.commit()
+    return claimed
+
+
+def process_payment(msg_body: str) -> bool:
     data = json.loads(msg_body)
     payment_id = data["payment_id"]
+    idempotency_key = data.get("idempotency_key", "")
+    merchant_id = data.get("merchant_id", "")
+
     print(
-        f"Processing payment {payment_id} for merchant {data['merchant_id']} "
+        f"Processing payment {payment_id} for merchant {merchant_id} "
         f"({data['amount']} {data['currency']})"
     )
 
     with PAYMENT_DURATION.time():
-        # Simulate external bank/PSP latency
-        time.sleep(1.5)
-
         conn = psycopg2.connect(DB_URL)
-        cur = conn.cursor()
         try:
-            cur.execute(
-                "UPDATE payments SET status = %s WHERE payment_id = %s",
-                ("COMPLETED", payment_id),
-            )
+            if not claim_payment(conn, payment_id):
+                print(f"Payment {payment_id} already claimed or finalized; skipping.")
+                return True
+
+            # Simulate external bank/PSP latency outside DB locks
+            time.sleep(1.5)
+
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE payments
+                    SET status = 'COMPLETED'
+                    WHERE payment_id = %s AND status = 'PROCESSING'
+                    """,
+                    (payment_id,),
+                )
             conn.commit()
-        except Exception:
+        except Exception as exc:
             conn.rollback()
             WORKER_ERRORS.labels(stage="db_update").inc()
+            with sentry_sdk.new_scope() as scope:
+                scope.set_tag("payment_id", payment_id)
+                scope.set_tag("idempotency_key", idempotency_key)
+                scope.set_tag("merchant_id", merchant_id)
+                sentry_sdk.capture_exception(exc)
             raise
         finally:
-            cur.close()
             conn.close()
 
     PAYMENTS_PROCESSED.labels(status="COMPLETED").inc()
     print(f"Payment {payment_id} marked COMPLETED.")
+    return True
 
 
 def main():
@@ -81,17 +129,23 @@ def main():
                 MaxNumberOfMessages=1,
                 WaitTimeSeconds=5,
             )
-            messages = resp.get("Messages", [])
-            for msg in messages:
-                process_payment(msg["Body"])
-                sqs.delete_message(
-                    QueueUrl=QUEUE_URL,
-                    ReceiptHandle=msg["ReceiptHandle"],
-                )
-        except Exception as e:
+            for msg in resp.get("Messages", []):
+                try:
+                    process_payment(msg["Body"])
+                    sqs.delete_message(
+                        QueueUrl=QUEUE_URL,
+                        ReceiptHandle=msg["ReceiptHandle"],
+                    )
+                except Exception as exc:
+                    WORKER_ERRORS.labels(stage="message_processing").inc()
+                    print(f"Retrying message later: {exc}")
+        except Exception as exc:
             WORKER_ERRORS.labels(stage="sqs_loop").inc()
-            print(f"Error processing message: {e}")
+            sentry_sdk.capture_exception(exc)
+            print(f"Error in SQS loop: {exc}")
             time.sleep(2)
+
+    sentry_sdk.flush(timeout=5)
 
 
 if __name__ == "__main__":

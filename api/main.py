@@ -1,25 +1,38 @@
+from contextlib import asynccontextmanager
 import json
 import os
 import uuid
 import boto3
 import psycopg2
 import redis
+import sentry_sdk
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 from psycopg2 import errors as pg_errors
 from pydantic import BaseModel, Field
+from sentry_sdk.integrations.fastapi import FastApiIntegration
+from sentry_sdk.integrations.starlette import StarletteIntegration
 
-app = FastAPI(title="KenzUp Local Payment API")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def init_sentry() -> None:
+    dsn = os.getenv("SENTRY_DSN", "").strip()
+    if not dsn:
+        return
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=os.getenv("SENTRY_ENVIRONMENT", "kind-kenzup-local-2"),
+        traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.2")),
+        send_default_pii=False,
+        integrations=[
+            StarletteIntegration(failed_request_status_codes=set(range(500, 600))),
+            FastApiIntegration(failed_request_status_codes=set(range(500, 600))),
+        ],
+    )
+    sentry_sdk.set_tag("service", "api")
 
-Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+
+init_sentry()
 
 r = redis.from_url(os.getenv("REDIS_URL"), decode_responses=True)
 sqs = boto3.client("sqs", endpoint_url=os.getenv("SQS_ENDPOINT"))
@@ -33,8 +46,7 @@ class PaymentRequest(BaseModel):
     currency: str = "MAD"
 
 
-@app.on_event("startup")
-def init_db():
+def _init_db() -> None:
     conn = psycopg2.connect(DB_URL)
     cur = conn.cursor()
     try:
@@ -55,6 +67,27 @@ def init_db():
         conn.close()
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _init_db()
+    try:
+        yield
+    finally:
+        sentry_sdk.flush(timeout=2)
+
+
+app = FastAPI(title="KenzUp Local Payment API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+
+
 @app.get("/health/live")
 def liveness():
     return {"status": "alive"}
@@ -65,7 +98,8 @@ def readiness():
     try:
         r.ping()
         return {"status": "ready"}
-    except Exception:
+    except Exception as exc:
+        sentry_sdk.capture_exception(exc)
         raise HTTPException(status_code=503, detail="Redis unavailable")
 
 
@@ -105,7 +139,6 @@ def create_payment(
     payload: PaymentRequest,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ):
-    # 1. Check Idempotency in Redis (<2ms lookup)
     cache_key = f"idem:{idempotency_key}"
     existing = r.get(cache_key)
     if existing:
@@ -121,7 +154,6 @@ def create_payment(
         "status": "PENDING",
     }
 
-    # 2. Save initial PENDING state in PostgreSQL (with UniqueViolation fallback)
     conn = psycopg2.connect(DB_URL)
     cur = conn.cursor()
     try:
@@ -151,6 +183,8 @@ def create_payment(
             (idempotency_key,),
         )
         row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=409, detail="Idempotency conflict")
         existing_event = {
             "payment_id": str(row[0]),
             "idempotency_key": row[1],
@@ -161,16 +195,25 @@ def create_payment(
         }
         r.setex(cache_key, 86400, json.dumps(existing_event))
         return existing_event
+    except Exception as exc:
+        conn.rollback()
+        with sentry_sdk.new_scope() as scope:
+            scope.set_tag("payment_id", payment_id)
+            scope.set_tag("idempotency_key", idempotency_key)
+            sentry_sdk.capture_exception(exc)
+        raise
     finally:
         cur.close()
         conn.close()
 
-    # 3. Publish JSON event to SQS
     try:
         sqs.send_message(QueueUrl=QUEUE_URL, MessageBody=json.dumps(event))
     except Exception as exc:
+        with sentry_sdk.new_scope() as scope:
+            scope.set_tag("payment_id", payment_id)
+            scope.set_tag("idempotency_key", idempotency_key)
+            sentry_sdk.capture_exception(exc)
         raise HTTPException(status_code=503, detail=f"Failed to enqueue payment: {exc}")
 
-    # 4. Cache idempotency key for 24h (86400 seconds)
     r.setex(cache_key, 86400, json.dumps(event))
     return event
