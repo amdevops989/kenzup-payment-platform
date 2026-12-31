@@ -360,3 +360,14 @@ istioctl install --set profile=demo \
   --set hub=docker.io/istio \
   --set tag=1.32.2 \
   -y
+
+  ## prometheus
+
+
+ helm upgrade --install prometheus prometheus-community/prometheus \
+--namespace monitoring \
+-f k8s/prometheus-values.yaml
+
+helm upgrade --install grafana prometheus-community/prometheus \
+--namespace monitoring \
+-f k8s/prometheus-values.yaml

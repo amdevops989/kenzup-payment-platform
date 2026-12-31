@@ -1,0 +1,24 @@
+# Disable extra bundled components you don't need
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+
+server:
+  retention: "2d"
+  persistentVolume:
+    enabled: false # Uses emptyDir for lightweight local lab testing
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+  global:
+    scrape_interval: 30s
+    evaluation_interval: 30s
