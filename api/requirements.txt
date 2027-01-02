@@ -1,8 +1,7 @@
+boto3
 fastapi
-uvicorn[standard]
+psycopg2-binary
 pydantic
 redis
-boto3
-psycopg2-binary
-prometheus-fastapi-instrumentator
-sentry-sdk[fastapi]
+sentry-sdk
+uvicorn

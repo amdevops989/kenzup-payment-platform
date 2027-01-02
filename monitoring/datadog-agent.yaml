@@ -1,19 +1,22 @@
+
 apiVersion: datadoghq.com/v2alpha1
 kind: DatadogAgent
+
 metadata:
   name: datadog
   namespace: datadog
+
 spec:
   global:
-    clusterName: kind-kenzup-local-2
-    site: datadoghq.eu
+    clusterName: "kind-kenzup-local-2"
+    site: "datadoghq.eu"
+
     credentials:
       apiSecret:
-        secretName: datadog-secret
-        keyName: api-key
-    tags:
-      - "env:dev"
-      - "project:kenzup"
+        secretName: "datadog-secret"
+        keyName: "api-key"
+
+  # Fix: Explicitly identify the Kubernetes node hostname
   override:
     nodeAgent:
       env:
@@ -21,18 +24,44 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: spec.nodeName
+
   features:
     clusterChecks:
       enabled: true
+
     orchestratorExplorer:
-      enabled: false
-    logCollection:
       enabled: true
-      containerCollectAll: true
+
     apm:
       instrumentation:
         enabled: true
         targets:
-          - name: default-target
+          - name: "default-target"
+
             ddTraceVersions:
+              java: "1"
               python: "4"
+              js: "6"
+              php: "1"
+              dotnet: "3"
+              ruby: "2"
+
+            ddTraceConfigs:
+              - name: "DD_RUM_ENABLED"
+                value: "true"
+
+              - name: "DD_RUM_APPLICATION_ID"
+                value: "618f487c-0afb-481d-98a8-db09b233fe18"
+
+              - name: "DD_RUM_CLIENT_TOKEN"
+                value: "pubd61bc6a40333f425069691876ae2de44"
+
+              - name: "DD_RUM_REMOTE_CONFIGURATION_ID"
+                value: "a438f9d9-1459-486b-bf86-2d19099de85c"
+
+              - name: "DD_RUM_SITE"
+                value: "datadoghq.eu"
+
+    logCollection:
+      enabled: true
+      containerCollectAll: true

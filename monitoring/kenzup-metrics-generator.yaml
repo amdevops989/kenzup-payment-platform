@@ -1,0 +1,53 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kenzup-metrics-generator
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kenzup-metrics-generator
+  template:
+    metadata:
+      labels:
+        app: kenzup-metrics-generator
+    spec:
+      containers:
+        - name: metrics-generator
+          image: python:3.12-alpine
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import socket
+              import time
+              import random
+              import os
+
+              agent = os.environ["DD_AGENT_HOST"]
+              sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+              print("KenzUp metrics generator started")
+
+              while True:
+                  requests = random.randint(5, 20)
+                  payments = random.randint(1, 5)
+                  latency = random.uniform(50, 500)
+                  users = random.randint(10, 100)
+
+                  metrics = [
+                      f"kenzup.demo.requests:{requests}|c|#env:local,service:kenzup",
+                      f"kenzup.demo.payments.success:{payments}|c|#env:local,service:kenzup",
+                      f"kenzup.demo.payment_latency:{latency:.2f}|h|#env:local,service:kenzup",
+                      f"kenzup.demo.active_users:{users}|g|#env:local,service:kenzup"
+                  ]
+
+                  for metric in metrics:
+                      sock.sendto(metric.encode(), (agent, 8125))
+
+                  print(f"Requests={requests}, Payments={payments}, Latency={latency:.0f}ms, Users={users}")
+                  time.sleep(5)
+          env:
+            - name: DD_AGENT_HOST
+              value: "datadog-agent.datadog.svc.cluster.local"

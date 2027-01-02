@@ -134,7 +134,7 @@ kubectl -n kenzup create secret generic localstack-auth \
 unset LS_TOKEN
 
 ## check 
-> kubectl -n kenzup get secret localstack-auth -o jsonpath='{.data.LOCALSTACK_AUTH_TOKEN}' | base64 -d | wc -c        
+kubectl -n kenzup get secret localstack-auth -o jsonpath='{.data.LOCALSTACK_AUTH_TOKEN}' | base64 -d | wc -c        
 
 kubectl -n kenzup get secret localstack-auth -o jsonpath='{.data.LOCALSTACK_AUTH_TOKEN}' | base64 -d | wc -c
 kubectl -n kenzup logs deploy/localstack --tail=80 | grep -iE "sqs-init|ready|token|error" || true
