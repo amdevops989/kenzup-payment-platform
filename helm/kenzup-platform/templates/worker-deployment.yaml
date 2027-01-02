@@ -1,4 +1,11 @@
 {{- if .Values.worker.enabled }}
+{{- $dd := .Values.datadog | default (dict) }}
+{{- $globalImg := .Values.image | default (dict) }}
+{{- $worker := .Values.worker | default (dict) }}
+{{- $workerMeta := $worker.metadata | default (dict) }}
+{{- $workerImg := $worker.image | default (dict) }}
+{{- $workerTag := $workerImg.tag | default ($globalImg.tag | default "latest") }}
+{{- $workerService := $worker.serviceName | default "kenzup-worker" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,8 +14,15 @@ metadata:
   labels:
     app: worker
     {{- include "kenzup-platform.labels" . | nindent 4 }}
+    {{- with $workerMeta.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with $workerMeta.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  replicas: {{ .Values.worker.replicas }}
+  replicas: {{ $worker.replicas | default 1 }}
   selector:
     matchLabels:
       app: worker
@@ -16,18 +30,72 @@ spec:
     metadata:
       labels:
         app: worker
+        tags.datadoghq.com/env: {{ $dd.env | default "local" | quote }}
+        tags.datadoghq.com/service: {{ $workerService | quote }}
+        tags.datadoghq.com/version: {{ $workerTag | quote }}
+        {{- with $workerMeta.labels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with $workerMeta.annotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
-      {{- with .Values.worker.nodeSelector }}
+      {{- with $worker.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
         - name: worker
-          image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag | default .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
+          image: "{{ $workerImg.repository }}:{{ $workerTag }}"
+          imagePullPolicy: {{ $workerImg.pullPolicy | default "IfNotPresent" }}
           envFrom:
             - configMapRef:
                 name: {{ .Values.configMapRefName }}
             - secretRef:
                 name: {{ .Values.secretRefName }}
+          env:
+            - name: DD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $dd.secretName | default "datadog-secret" }}
+                  key: {{ $dd.apiKeyKey | default "api-key" }}
+            - name: DD_SITE
+              value: {{ $dd.site | default "datadoghq.eu" | quote }}
+            - name: DD_ENV
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['tags.datadoghq.com/env']
+            - name: DD_SERVICE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['tags.datadoghq.com/service']
+            - name: DD_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['tags.datadoghq.com/version']
+            - name: DD_HOSTNAME
+              value: {{ $dd.hostname | default "kind-kenzup-local-2" | quote }}
+            - name: DD_METRICS_TRANSPORT
+              value: {{ $dd.transport | default "http" | quote }}
+            - name: DD_AGENT_HOST
+              value: {{ $dd.agentHost | default "datadog-agent.datadog.svc.cluster.local" | quote }}
+            - name: DD_DOGSTATSD_PORT
+              value: {{ $dd.dogstatsdPort | default 8125 | quote }}
+            - name: DD_POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: DD_POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: DD_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: DD_ENTITY_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
 {{- end }}

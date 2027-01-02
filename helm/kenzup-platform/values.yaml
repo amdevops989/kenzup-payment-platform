@@ -1,39 +1,62 @@
 namespace: kenzup
 configMapRefName: kenzup-services-config
 secretRefName: kenzup-db-creds
+
+datadog:
+  enabled: true
+  site: "datadoghq.eu"
+  env: "local"
+  hostname: "kind-kenzup-local-2"
+  version: "sha-8801d4dcb559"
+  secretName: "datadog-secret"
+  apiKeyKey: "api-key"
+  transport: "http" # "http" (v2/series bypasses ADP) or "dogstatsd" (UDP 8125)
+  agentHost: "datadog-agent.datadog.svc.cluster.local"
+  dogstatsdPort: 8125
+
 api:
   enabled: true
   replicas: 1
+  serviceName: "kenzup-api"
+  metadata:
+    labels:
+      app: api
+      app.kubernetes.io/name: kenzup-api
+      app.kubernetes.io/component: api
+    annotations: {}
   image:
     repository: devopsflow999/kenzup-api
     pullPolicy: IfNotPresent
-  nodeSelector:
+  nodeSelector: {}
   # kenzup.io/pool: all-in-one
   port: 8000
   service:
     portName: http
   metrics:
-    enabled: true
-    path: /metrics
-    interval: 15s
-    scrapeTimeout: 10s
+    enabled: false
+
 worker:
   enabled: true
   replicas: 1
+  serviceName: "kenzup-worker"
+  metadata:
+    labels:
+      app: worker
+      app.kubernetes.io/name: kenzup-worker
+      app.kubernetes.io/component: worker
+    annotations: {}
   image:
     repository: devopsflow999/kenzup-worker
     pullPolicy: IfNotPresent
-  nodeSelector:
+  nodeSelector: {}
   # kenzup.io/pool: all-in-one
   service:
-    enabled: true
+    enabled: false
     port: 8000
     portName: metrics
   metrics:
-    enabled: true
-    path: /metrics
-    interval: 15s
-    scrapeTimeout: 10s
+    enabled: false
+
 # ingress:
 #   enabled: enabled
 #   name: kenzup-api-ingress
@@ -44,6 +67,7 @@ worker:
 #   annotations:
 #     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
 #     nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
 gateway:
   enabled: true
   name: kenzup-gateway
@@ -52,6 +76,7 @@ gateway:
   host: api.kenzup.local
   path: /
   pathType: PathPrefix
+
 autoscaling:
   enabled: true
   minReplicas: 1
@@ -61,5 +86,6 @@ autoscaling:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 180
+
 image:
   tag: sha-8801d4dcb559
